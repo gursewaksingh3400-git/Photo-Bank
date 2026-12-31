@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#14243a">
+<title>Photo Bank</title>
+<style>
+:root{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;color:#172033;background:#f3f5f8}*{box-sizing:border-box}body{margin:0}header{background:#14243a;color:#fff;padding:18px 16px 16px;position:sticky;top:0;z-index:2}header h1{font-size:23px;margin:0}header p{font-size:12px;margin:4px 0 0;color:#c8d2df}.wrap{max-width:760px;margin:auto;padding:16px}.panel{background:#fff;border-radius:16px;padding:16px;margin:0 0 14px;box-shadow:0 2px 10px #14243a0b}.hidden{display:none!important}h2{font-size:17px;margin:0 0 12px}.muted{color:#687386;font-size:13px}.row{display:flex;gap:9px;align-items:center;flex-wrap:wrap}input,button,select{font:inherit}input[type=password],input[type=text],select{width:100%;border:1px solid #d5dbe4;border-radius:10px;padding:12px;background:#fff;color:#172033}button,.filebtn{border:0;border-radius:10px;padding:11px 14px;background:#193b60;color:#fff;font-weight:600;cursor:pointer;display:inline-flex;align-items:center;justify-content:center}button.secondary{background:#e8edf3;color:#1b2d43}button.danger{background:#a83232}.field{margin:10px 0}.field label{display:block;font-size:13px;font-weight:600;margin-bottom:6px}.folder-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(145px,1fr));gap:10px}.folder{background:#f1f5f9;border:1px solid #e0e6ed;border-radius:12px;padding:14px;text-align:left;color:#172033;min-height:76px}.folder strong{display:block;font-size:15px;overflow-wrap:anywhere}.folder small{color:#6b7686}.folder.active{outline:2px solid #315f91;background:#eaf2fb}.photos{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}.photo{position:relative;border-radius:10px;overflow:hidden;background:#e9edf2;aspect-ratio:1}.photo img{width:100%;height:100%;object-fit:cover;display:block}.photo button{position:absolute;right:5px;bottom:5px;padding:6px 8px;font-size:11px;background:#14243ad9}.empty{padding:22px;text-align:center;color:#748094;background:#f7f9fb;border-radius:12px;font-size:13px}.topline{display:flex;justify-content:space-between;align-items:center;gap:10px}.topline h2{margin:0}.modal{position:fixed;inset:0;background:#07111dcc;z-index:5;display:flex;align-items:center;justify-content:center;padding:16px}.modalbox{background:#fff;border-radius:16px;padding:14px;max-width:680px;width:100%;max-height:90vh;overflow:auto}.modalbox img{display:block;max-width:100%;max-height:65vh;object-fit:contain;margin:auto;border-radius:8px}.notice{font-size:12px;color:#687386;line-height:1.45;margin-top:12px}.status{font-size:13px;margin-top:8px;color:#a83232;min-height:18px}.footer{font-size:11px;color:#8993a1;text-align:center;padding:8px 0 24px}
+</style>
+</head>
+<body>
+<header><h1>Photo Bank</h1><p>Your personal photo collection</p></header>
+<main class="wrap">
+<section id="lockPanel" class="panel">
+<h2 id="lockTitle">Create your PIN</h2>
+<p id="lockHelp" class="muted">Set a 4–8 digit PIN to open Photo Bank.</p>
+<div class="field"><label for="pinInput">PIN</label><input id="pinInput" type="password" inputmode="numeric" autocomplete="off" maxlength="8" placeholder="Enter 4–8 digit PIN"></div>
+<div id="confirmWrap" class="field"><label for="pinConfirm">Confirm PIN</label><input id="pinConfirm" type="password" inputmode="numeric" autocomplete="off" maxlength="8" placeholder="Enter PIN again"></div>
+<button id="unlockBtn">Continue</button><div id="lockStatus" class="status"></div>
+<p class="notice">This PIN is a basic app screen lock, not encryption. Keep a separate copy of important photos. Browser data can be lost if website data is cleared or the browser removes stored data.</p>
+</section>
+<div id="app" class="hidden">
+<section class="panel">
+<div class="topline"><h2>Folders</h2><button id="addFolderBtn">+ New folder</button></div>
+<div id="folders" class="folder-list" style="margin-top:12px"></div>
+</section>
+<section class="panel">
+<div class="topline"><div><h2 id="currentTitle">Choose a folder</h2><div id="photoCount" class="muted"></div></div><div class="row"><button id="importBtn">+ Add photos</button><button id="renameBtn" class="secondary">Rename</button></div></div>
+<input id="photoInput" type="file" accept="image/*" multiple class="hidden">
+<div id="photoGrid" class="photos" style="margin-top:14px"></div>
+<div id="emptyPhotos" class="empty" style="margin-top:14px">Create or select a folder to add photos.</div>
+</section>
+<section class="panel"><div class="row"><button id="lockBtn" class="secondary">Lock app</button><button id="changePinBtn" class="secondary">Change PIN</button></div><p class="notice">Photos imported here are saved as separate copies inside this browser's local storage. Deleting the original from your iPhone Photos app does not delete the imported copy here. Export saves a copy to your device.</p></section>
+</div>
+<div class="footer">Photo Bank · Stored on this device in this browser</div>
+</main>
+<div id="viewer" class="modal hidden"><div class="modalbox"><div class="topline" style="margin-bottom:10px"><strong id="viewName">Photo</strong><button id="closeViewer" class="secondary">Close</button></div><img id="viewImage" alt="Selected photo"><div class="row" style="margin-top:12px"><button id="exportBtn">Export photo</button><button id="deletePhotoBtn" class="danger">Delete from Photo Bank</button></div></div></div>
+<script>
+(()=>{
+'use strict';
+const DB_NAME='PhotoBankLocalV1',DB_VERSION=1;
+let db,folders=[],photos=[],selectedFolder=null,selectedPhoto=null;
+const $=id=>document.getElementById(id);
+function openDB(){return new Promise((resolve,reject)=>{const req=indexedDB.open(DB_NAME,DB_VERSION);req.onupgradeneeded=()=>{const d=req.result;if(!d.objectStoreNames.contains('folders'))d.createObjectStore('folders',{keyPath:'id'});if(!d.objectStoreNames.contains('photos')){const s=d.createObjectStore('photos',{keyPath:'id'});s.createIndex('folderId','folderId',{unique:false});}};req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(req.error);});}
+function tx(store,mode,fn){return new Promise((resolve,reject)=>{const t=db.transaction(store,mode),s=t.objectStore(store);let result;try{result=fn(s)}catch(e){reject(e);return}t.oncomplete=()=>resolve(result&&result.result!==undefined?result.result:undefined);t.onerror=()=>reject(t.error);t.onabort=()=>reject(t.error||new Error('Database operation failed'));});}
+function all(store){return new Promise((resolve,reject)=>{const r=db.transaction(store).objectStore(store).getAll();r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error);});}
+const id=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,9);
+function hash(s){let h=2166136261;for(let i=0;i<s.length;i++){h^=s.charCodeAt(i);h=Math.imul(h,16777619);}return (h>>>0).toString(16);}
+function showStatus(msg){$('lockStatus').textContent=msg;}
+function setupLock(){const saved=localStorage.getItem('pb_pin_hash');$('confirmWrap').classList.toggle('hidden',!!saved);$('lockTitle').textContent=saved?'Enter your PIN':'Create your PIN';$('lockHelp').textContent=saved?'Enter your PIN to open Photo Bank.':'Set a 4–8 digit PIN to open Photo Bank.';$('unlockBtn').textContent=saved?'Unlock':'Create PIN';}
+$('unlockBtn').addEventListener('click',async()=>{const pin=$('pinInput').value,saved=localStorage.getItem('pb_pin_hash');showStatus('');if(!/^\d{4,8}$/.test(pin)){showStatus('Please enter 4–8 digits.');return;}if(!saved){if(pin!==$('pinConfirm').value){showStatus('PINs do not match.');return;}localStorage.setItem('pb_pin_hash',hash(pin));}else if(hash(pin)!==saved){showStatus('Incorrect PIN.');return;}try{db=await openDB();$('lockPanel').classList.add('hidden');$('app').classList.remove('hidden');await refresh();}catch(e){showStatus('Could not open local storage. Try another browser.');$('lockPanel').classList.remove('hidden');}});
+async function refresh(){folders=await all('folders');photos=await all('photos');folders.sort((a,b)=>a.created-b.created);renderFolders();renderPhotos();}
+function renderFolders(){const box=$('folders');box.innerHTML='';if(!folders.length){box.innerHTML='<div class="empty" style="grid-column:1/-1">No folders yet. Tap New folder.</div>';selectedFolder=null;return;}if(!folders.some(f=>f.id===selectedFolder))selectedFolder=folders[0].id;folders.forEach(f=>{const count=photos.filter(p=>p.folderId===f.id).length,b=document.createElement('button');b.className='folder'+(selectedFolder===f.id?' active':'');const strong=document.createElement('strong');strong.textContent='📁 '+f.name;const small=document.createElement('small');small.textContent=count+' photo'+(count===1?'':'s');b.append(strong,small);b.addEventListener('click',()=>{selectedFolder=f.id;renderFolders();renderPhotos();});box.append(b);});}
+function renderPhotos(){const folder=folders.find(f=>f.id===selectedFolder);$('currentTitle').textContent=folder?folder.name:'Choose a folder';$('photoCount').textContent=folder?photos.filter(p=>p.folderId===folder.id).length+' photos':'';$('renameBtn').disabled=!folder;$('importBtn').disabled=!folder;const grid=$('photoGrid');grid.innerHTML='';const list=photos.filter(p=>p.folderId===selectedFolder).sort((a,b)=>b.created-a.created);$('emptyPhotos').classList.toggle('hidden',list.length>0);$('emptyPhotos').textContent=folder?(list.length?'':'No photos in this folder. Tap Add photos.'):'Create or select a folder to add photos.';list.forEach(p=>{const item=document.createElement('div');item.className='photo';const img=document.createElement('img');img.alt=p.name;const url=URL.createObjectURL(p.blob);img.src=url;img.onload=()=>URL.revokeObjectURL(url);const btn=document.createElement('button');btn.textContent='Open';btn.addEventListener('click',()=>openViewer(p));item.append(img,btn);grid.append(item);});}
+$('addFolderBtn').addEventListener('click',async()=>{const name=prompt('Folder name:');if(!name||!name.trim())return;const f={id:id(),name:name.trim(),created:Date.now()};await tx('folders','readwrite',s=>s.add(f));selectedFolder=f.id;await refresh();});
+$('renameBtn').addEventListener('click',async()=>{const f=folders.find(x=>x.id===selectedFolder);if(!f)return;const name=prompt('New folder name:',f.name);if(!name||!name.trim())return;f.name=name.trim();await tx('folders','readwrite',s=>s.put(f));await refresh();});
+$('importBtn').addEventListener('click',()=>{if(selectedFolder)$('photoInput').click();});
+$('photoInput').addEventListener('change',async e=>{const files=Array.from(e.target.files||[]).filter(f=>f.type.startsWith('image/'));if(!files.length)return;try{for(const file of files){const record={id:id(),folderId:selectedFolder,name:file.name||'Photo',type:file.type,created:Date.now(),blob:file.slice(0,file.size,file.type)};await tx('photos','readwrite',s=>s.add(record));}await refresh();}catch(err){alert('Some photos could not be saved. Check available device storage.');}e.target.value='';});
+function openViewer(p){selectedPhoto=p;$('viewName').textContent=p.name;const old=$('viewImage').dataset.url;if(old)URL.revokeObjectURL(old);const url=URL.createObjectURL(p.blob);$('viewImage').src=url;$('viewImage').dataset.url=url;$('viewer').classList.remove('hidden');}
+function closeViewer(){const url=$('viewImage').dataset.url;if(url)URL.revokeObjectURL(url);$('viewImage').src='';$('viewImage').dataset.url='';$('viewer').classList.add('hidden');selectedPhoto=null;}
+$('closeViewer').addEventListener('click',closeViewer);$('viewer').addEventListener('click',e=>{if(e.target===$('viewer'))closeViewer();});
+$('exportBtn').addEventListener('click',()=>{if(!selectedPhoto)return;const url=URL.createObjectURL(selectedPhoto.blob),a=document.createElement('a');a.href=url;a.download=selectedPhoto.name||'photo';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1500);});
+$('deletePhotoBtn').addEventListener('click',async()=>{if(!selectedPhoto||!confirm('Delete this photo from Photo Bank?'))return;await tx('photos','readwrite',s=>s.delete(selectedPhoto.id));closeViewer();await refresh();});
+$('lockBtn').addEventListener('click',()=>{ $('app').classList.add('hidden');$('lockPanel').classList.remove('hidden');$('pinInput').value='';$('pinConfirm').value='';setupLock();});
+$('changePinBtn').addEventListener('click',()=>{const old=prompt('Enter current PIN:');if(old===null)return;if(hash(old)!==localStorage.getItem('pb_pin_hash')){alert('Incorrect PIN.');return;}const next=prompt('Enter new 4–8 digit PIN:');if(!next||!/^[0-9]{4,8}$/.test(next)){alert('PIN must be 4–8 digits.');return;}const again=prompt('Enter new PIN again:');if(next!==again){alert('PINs do not match.');return;}localStorage.setItem('pb_pin_hash',hash(next));alert('PIN changed.');});
+setupLock();
+})();
+</script>
+</body>
+</html>
