@@ -6,41 +6,35 @@
 
 <meta charset="UTF-8">
 
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width,initial-scale=1">
 
 <title>Photo Bank</title>
 
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+
 <style>
 
-*{box-sizing:border-box}
+body{margin:0;background:#101522;color:white;font-family:Arial;padding:20px}
 
-body{margin:0;background:#101522;color:white;font-family:Arial,sans-serif;padding:20px}
+h1{margin-top:0}
 
-header{display:flex;align-items:center;gap:12px;margin-bottom:25px}
+.panel{background:#1c2739;padding:16px;border-radius:14px;margin:15px 0}
 
-.logo{font-size:30px}
+input{width:100%;box-sizing:border-box;padding:12px;margin:7px 0;border-radius:8px;border:1px solid #526078;background:#263348;color:white}
 
-h1{font-size:25px;margin:0}
+button{background:#7068e8;color:white;border:0;border-radius:8px;padding:11px;margin:5px 3px}
 
-.sub{color:#aab3c5;font-size:13px;margin-top:5px}
+button:disabled{opacity:.5}
 
-button{background:#6c63e8;color:white;border:0;border-radius:10px;padding:12px 15px;font-size:15px;margin:5px 3px;cursor:pointer}
+#folders{display:flex;flex-wrap:wrap;gap:7px}
 
-input{background:#202a3c;color:white;border:1px solid #44506a;padding:12px;border-radius:9px;font-size:15px}
-
-.panel{background:#1a2333;border-radius:15px;padding:15px;margin:15px 0}
-
-.folder{display:inline-block;background:#27344a;border-radius:12px;padding:14px;margin:5px;min-width:125px}
-
-.folder button{padding:6px 9px;font-size:12px}
+.folder{background:#30405a}
 
 .photos{display:grid;grid-template-columns:repeat(2,1fr);gap:10px}
 
-.photos img,.photos video{width:100%;height:150px;object-fit:cover;border-radius:10px;background:#27344a}
+.photos img{width:100%;height:150px;object-fit:cover;border-radius:9px}
 
-.small{color:#aab3c5;font-size:13px}
-
-#message{color:#b9c4ff}
+.small{font-size:13px;color:#bdc7d8}
 
 </style>
 
@@ -48,335 +42,298 @@ input{background:#202a3c;color:white;border:1px solid #44506a;padding:12px;borde
 
 <body>
 
-<header>
+<h1>🏦 Photo Bank</h1>
 
- <div class="logo">🏦</div>
+<p class="small">Your personal private photo collection</p>
 
- <div><h1>Photo Bank</h1><div class="sub">Your personal photo collection</div></div>
+<div class="panel" id="auth">
 
-</header>
+<h3>Login / Create account</h3>
+
+<input id="email" type="email" placeholder="Your email">
+
+<input id="password" type="password" placeholder="Password">
+
+<button onclick="signUp()">Create account</button>
+
+<button onclick="signIn()">Login</button>
+
+<p id="authMessage" class="small"></p>
+
+</div>
+
+<div id="app" style="display:none">
 
 <div class="panel">
 
- <h3>My Folders</h3>
+<p id="userEmail"></p>
 
- <input id="folderName" placeholder="Enter folder name">
-
- <button onclick="addFolder()">+ Create Folder</button>
-
- <div id="folders"></div>
+<button onclick="signOut()">Logout</button>
 
 </div>
 
 <div class="panel">
 
- <h3 id="currentTitle">Select a folder</h3>
+<h3>My Folders</h3>
 
- <button onclick="document.getElementById('photoInput').click()">＋ Add Photos</button>
+<input id="folderName" placeholder="Enter folder name">
 
- <input id="photoInput" type="file" accept="image/*,video/*" multiple hidden>
+<button onclick="createFolder()">+ Create Folder</button>
 
- <div id="photos" class="photos"></div>
-
- <p id="message" class="small"></p>
+<div id="folders"></div>
 
 </div>
 
-<div class="panel small">
+<div class="panel">
 
- <b>Important:</b> This first version stores copies in this browser on this device.
+<h3 id="currentTitle">Choose a folder</h3>
 
- It does not have online cloud backup yet. Do not delete your original photos.
+<button id="addButton" onclick="document.getElementById('files').click()" disabled>Add Photos</button>
+
+<input id="files" type="file" accept="image/*" multiple hidden>
+
+<div id="photos" class="photos"></div>
+
+<p id="message" class="small"></p>
+
+</div>
 
 </div>
 
 <script>
 
-const DB_NAME="PhotoBankDB";
+const SUPABASE_URL = "https://aucriwxxrrhqpxunibma.supabase.co/rest/v1/";
 
-let db, folders=[], currentFolder=null;
+const SUPABASE_KEY = "sb_publishable_46NHPgiaaN8dOol_rBbzSQ_QUnPbSy8
+";
 
-function openDB(){
+const db = window.supabase.createClient(SUPABASE_URL,SUPABASE_KEY);
 
- const req=indexedDB.open(DB_NAME,1);
+let user=null;
 
- req.onupgradeneeded=()=>{
+let currentFolder=null;
 
-  const d=req.result;
+function say(message){
 
-  d.createObjectStore("photos",{keyPath:"id",autoIncrement:true});
-
- };
-
- req.onsuccess=()=>{
-
-  db=req.result;
-
-  loadFolders();
-
- };
-
- req.onerror=()=>alert("Storage could not be opened.");
+ document.getElementById("message").textContent=message;
 
 }
 
-function loadFolders(){
+function safeName(name){
 
- folders=JSON.parse(localStorage.getItem("pbFolders")||"[]");
-
- renderFolders();
+ return name.trim().replace(/[^a-zA-Z0-9 _-]/g,"").replace(/\s+/g,"-").slice(0,45);
 
 }
 
-function saveFolders(){
+async function signUp(){
 
- localStorage.setItem("pbFolders",JSON.stringify(folders));
+ const email=document.getElementById("email").value.trim();
 
- renderFolders();
+ const password=document.getElementById("password").value;
 
-}
+ const {error}=await db.auth.signUp({email,password});
 
-function addFolder(){
+ document.getElementById("authMessage").textContent=
 
- const field=document.getElementById("folderName");
-
- const name=field.value.trim();
-
- if(!name)return alert("Enter a folder name.");
-
- if(folders.includes(name))return alert("Folder already exists.");
-
- folders.push(name);
-
- field.value="";
-
- saveFolders();
-
- selectFolder(name);
+ error?error.message:"Account request sent. Check your email for confirmation if requested.";
 
 }
 
-function renderFolders(){
+async function signIn(){
+
+ const email=document.getElementById("email").value.trim();
+
+ const password=document.getElementById("password").value;
+
+ const {error}=await db.auth.signInWithPassword({email,password});
+
+ document.getElementById("authMessage").textContent=error?error.message:"";
+
+ if(!error) await refreshUser();
+
+}
+
+async function signOut(){
+
+ await db.auth.signOut();
+
+ user=null;currentFolder=null;
+
+ document.getElementById("app").style.display="none";
+
+ document.getElementById("auth").style.display="block";
+
+}
+
+async function refreshUser(){
+
+ const {data}=await db.auth.getUser();
+
+ user=data.user;
+
+ if(!user)return;
+
+ document.getElementById("auth").style.display="none";
+
+ document.getElementById("app").style.display="block";
+
+ document.getElementById("userEmail").textContent="Logged in: "+user.email;
+
+ await loadFolders();
+
+}
+
+async function createFolder(){
+
+ if(!user)return;
+
+ const name=safeName(document.getElementById("folderName").value);
+
+ if(!name)return alert("Enter a valid folder name.");
+
+ const path=user.id+"/"+name+"/.folder";
+
+ const {error}=await db.storage.from("photo-bank").upload(path,new Blob(["folder"]),{upsert:true,contentType:"text/plain"});
+
+ if(error){say(error.message);return;}
+
+ document.getElementById("folderName").value="";
+
+ await loadFolders();
+
+ await selectFolder(name);
+
+}
+
+async function loadFolders(){
+
+ const {data,error}=await db.storage.from("photo-bank").list(user.id,{limit:100});
+
+ if(error){say(error.message);return;}
 
  const area=document.getElementById("folders");
 
  area.innerHTML="";
 
- folders.forEach(name=>{
+ (data||[]).filter(x=>x.id===null).forEach(folder=>{
 
-  const div=document.createElement("div");
+  const b=document.createElement("button");
 
-  div.className="folder";
+  b.className="folder";
 
-  const title=document.createElement("div");
+  b.textContent="📁 "+folder.name;
 
-  title.textContent="📁 "+name;
+  b.onclick=()=>selectFolder(folder.name);
 
-  div.appendChild(title);
-
-  const open=document.createElement("button");
-
-  open.textContent="Open";
-
-  open.onclick=()=>selectFolder(name);
-
-  div.appendChild(open);
-
-  const rename=document.createElement("button");
-
-  rename.textContent="Rename";
-
-  rename.onclick=()=>renameFolder(name);
-
-  div.appendChild(rename);
-
-  const del=document.createElement("button");
-
-  del.textContent="Delete";
-
-  del.onclick=()=>deleteFolder(name);
-
-  div.appendChild(del);
-
-  area.appendChild(div);
+  area.appendChild(b);
 
  });
 
 }
 
-function selectFolder(name){
+async function selectFolder(name){
 
  currentFolder=name;
 
  document.getElementById("currentTitle").textContent="📁 "+name;
 
- showPhotos();
+ document.getElementById("addButton").disabled=false;
+
+ await showPhotos();
 
 }
 
-function renameFolder(oldName){
+document.getElementById("files").addEventListener("change",async e=>{
 
- const next=prompt("New folder name:",oldName);
-
- if(!next||!next.trim())return;
-
- if(folders.includes(next.trim()))return alert("Name already exists.");
-
- folders=folders.map(x=>x===oldName?next.trim():x);
-
- const tx=db.transaction("photos","readwrite");
-
- const store=tx.objectStore("photos");
-
- store.getAll().onsuccess=e=>{
-
-  e.target.result.filter(p=>p.folder===oldName).forEach(p=>{
-
-   p.folder=next.trim();store.put(p);
-
-  });
-
- };
-
- if(currentFolder===oldName)currentFolder=next.trim();
-
- saveFolders();
-
- showPhotos();
-
-}
-
-function deleteFolder(name){
-
- if(!confirm("Delete this folder and its imported copies?"))return;
-
- const tx=db.transaction("photos","readwrite");
-
- const store=tx.objectStore("photos");
-
- store.getAll().onsuccess=e=>{
-
-  e.target.result.filter(p=>p.folder===name).forEach(p=>store.delete(p.id));
-
- };
-
- folders=folders.filter(x=>x!==name);
-
- if(currentFolder===name)currentFolder=null;
-
- saveFolders();
-
- document.getElementById("photos").innerHTML="";
-
- document.getElementById("currentTitle").textContent="Select a folder";
-
-}
-
-document.getElementById("photoInput").addEventListener("change",async e=>{
-
- if(!currentFolder){alert("Please create or select a folder first.");e.target.value="";return;}
+ if(!currentFolder||!user)return;
 
  const files=[...e.target.files];
 
- const tx=db.transaction("photos","readwrite");
+ for(const file of files){
 
- const store=tx.objectStore("photos");
+  const clean=file.name.replace(/[^a-zA-Z0-9._-]/g,"_");
 
- files.forEach(file=>store.add({
+  const path=user.id+"/"+currentFolder+"/"+Date.now()+"_"+crypto.randomUUID()+"_"+clean;
 
-  folder:currentFolder,
+  const {error}=await db.storage.from("photo-bank").upload(path,file,{upsert:false});
 
-  name:file.name,
+  if(error){say("Upload issue: "+error.message);return;}
 
-  type:file.type,
+ }
 
-  blob:file
-
- }));
-
- tx.oncomplete=()=>{
-
-  document.getElementById("message").textContent=files.length+" item(s) imported.";
-
-  showPhotos();
-
- };
+ say(files.length+" photo(s) uploaded to cloud.");
 
  e.target.value="";
 
+ await showPhotos();
+
 });
 
-function showPhotos(){
-
- if(!db||!currentFolder)return;
+async function showPhotos(){
 
  const area=document.getElementById("photos");
 
+ area.innerHTML="Loading...";
+
+ const {data,error}=await db.storage.from("photo-bank").list(user.id+"/"+currentFolder,{limit:100});
+
+ if(error){area.textContent=error.message;return;}
+
  area.innerHTML="";
 
- const tx=db.transaction("photos","readonly");
+ const items=(data||[]).filter(x=>x.name!==".folder"&&x.id!==null);
 
- tx.objectStore("photos").getAll().onsuccess=e=>{
+ if(!items.length){area.textContent="No photos in this folder yet.";return;}
 
-  const items=e.target.result.filter(p=>p.folder===currentFolder);
+ for(const item of items){
 
-  if(!items.length){
+  const path=user.id+"/"+currentFolder+"/"+item.name;
 
-   area.textContent="No photos here yet. Tap Add Photos.";
+  const {data:urlData,error:urlError}=await db.storage.from("photo-bank").createSignedUrl(path,3600);
 
-   return;
+  if(urlError)continue;
 
-  }
+  const wrap=document.createElement("div");
 
-  items.forEach(item=>{
+  const img=document.createElement("img");
 
-   const wrap=document.createElement("div");
+  img.src=urlData.signedUrl;
 
-   const media=document.createElement(item.type.startsWith("video/")?"video":"img");
+  img.alt=item.name;
 
-   media.src=URL.createObjectURL(item.blob);
+  wrap.appendChild(img);
 
-   if(media.tagName==="VIDEO")media.controls=true;
+  const del=document.createElement("button");
 
-   wrap.appendChild(media);
+  del.textContent="Delete cloud copy";
 
-   const name=document.createElement("div");
+  del.onclick=async()=>{
 
-   name.className="small";
+   if(!confirm("Delete this cloud copy?"))return;
 
-   name.textContent=item.name;
+   const {error}=await db.storage.from("photo-bank").remove([path]);
 
-   wrap.appendChild(name);
+   if(error)say(error.message);
 
-   const del=document.createElement("button");
+   await showPhotos();
 
-   del.textContent="Delete copy";
+  };
 
-   del.onclick=()=>{
+  wrap.appendChild(del);
 
-    if(confirm("Delete this imported copy?")){
+  area.appendChild(wrap);
 
-     const t=db.transaction("photos","readwrite");
-
-     t.objectStore("photos").delete(item.id);
-
-     t.oncomplete=showPhotos;
-
-    }
-
-   };
-
-   wrap.appendChild(del);
-
-   area.appendChild(wrap);
-
-  });
-
- };
+ }
 
 }
 
-openDB();
+db.auth.onAuthStateChange((event,session)=>{
+
+ if(session&& !user) setTimeout(refreshUser,0);
+
+});
+
+refreshUser();
 
 </script>
 
